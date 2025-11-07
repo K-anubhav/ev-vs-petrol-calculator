@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>EV vs Petrol TCO Calculator (Inflation adjusted)</title>
+  <style>
+    :root{--bg:#0f172a;--card:#0b1220;--muted:#94a3b8;--accent:#06b6d4;--glass:rgba(255,255,255,0.03)}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;color:#e6eef8;background:linear-gradient(180deg,#071029 0%, #071a2a 100%);}
+    .container{max-width:1100px;margin:28px auto;padding:20px}
+    .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 6px 24px rgba(2,6,23,0.6);}
+    h1{margin:0 0 10px;font-size:20px}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input[type='number'],select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:var(--glass);color:#fff}
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+    button{background:var(--accent);border:none;color:#032;font-weight:700;padding:10px 14px;border-radius:8px;cursor:pointer}
+    .summary{display:flex;gap:12px;margin-top:14px}
+    .metric{flex:1;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));padding:12px;border-radius:10px}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:8px;border-bottom:1px solid rgba(255,255,255,0.03);font-size:13px;color:#dbeafe}
+    .muted{color:var(--muted);font-size:13px}
+    canvas{background:transparent}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+    .small{font-size:12px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}.summary{flex-direction:column}}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>EV vs Petrol — TCO Calculator (Inflation adjusted)</h1>
+      <p class="muted">Enter your details below. Figures are estimates — adjust inputs to match your local prices and usage.</p>
+
+      <div class="grid" style="margin-top:12px">
+        <div class="card" style="padding:12px">
+          <h3 class="small">Vehicle Prices & Efficiency</h3>
+          <label>EV On‑road Price (₹)</label>
+          <input id="ev_price" type="number" value="950000" />
+
+          <label style="margin-top:8px">EV Efficiency (kWh / 100 km)</label>
+          <input id="ev_eff" type="number" value="15" step="0.1" />
+
+          <label style="margin-top:8px">Petrol Car On‑road Price (₹)</label>
+          <input id="pet_price" type="number" value="750000" />
+
+          <label style="margin-top:8px">Petrol Mileage (km / litre)</label>
+          <input id="pet_mileage" type="number" value="18" step="0.1" />
+        </div>
+
+        <div class="card" style="padding:12px">
+          <h3 class="small">Energy & Costs</h3>
+          <label>Electricity Price (₹ / kWh)</label>
+          <input id="elec_price" type="number" value="8" step="0.01" />
+
+          <label style="margin-top:8px">Petrol Price (₹ / litre)</label>
+          <input id="petrol_price" type="number" value="105" step="0.1" />
+
+          <label style="margin-top:8px">Annual km</label>
+          <input id="annual_km" type="number" value="12000" />
+
+        </div>
+
+        <div class="card" style="padding:12px">
+          <h3 class="small">Maintenance & Resale</h3>
+          <label>Annual Maintenance (EV) ₹</label>
+          <input id="maint_ev" type="number" value="6000" />
+
+          <label style="margin-top:8px">Annual Maintenance (Petrol) ₹</label>
+          <input id="maint_pet" type="number" value="18000" />
+
+          <label style="margin-top:8px">Estimated Resale Value After N years (EV % of price)</label>
+          <input id="resale_ev" type="number" value="60" step="1" />
+
+        </div>
+
+        <div class="card" style="padding:12px">
+          <h3 class="small">Financial assumptions</h3>
+          <label>Ownership Period (years)</label>
+          <input id="years" type="number" value="5" />
+
+          <label style="margin-top:8px">Fuel inflation (annual %)</label>
+          <input id="infl_fuel" type="number" value="7" step="0.1" />
+
+          <label style="margin-top:8px">Electricity inflation (annual %)</label>
+          <input id="infl_elec" type="number" value="3" step="0.1" />
+
+          <label style="margin-top:8px">Discount rate for NPV (annual %)</label>
+          <input id="discount" type="number" value="8" step="0.1" />
+
+          <label style="margin-top:8px">Estimated Resale Value After N years (Petrol % of price)</label>
+          <input id="resale_pet" type="number" value="55" step="1" />
+        </div>
+
+      </div>
+
+      <div style="margin-top:14px;display:flex;gap:12px;align-items:center">
+        <button id="run">Calculate</button>
+        <button id="reset" style="background:#64748b">Reset</button>
+        <div class="muted small">Tip: change annual km or inflation to see impact on payback.</div>
+      </div>
+
+      <div class="summary" id="results" style="display:none">
+        <div class="metric">
+          <div class="muted small">EV — 5yr Total Cost</div>
+          <div id="ev_total" style="font-size:18px;font-weight:700">₹0</div>
+        </div>
+        <div class="metric">
+          <div class="muted small">Petrol — 5yr Total Cost</div>
+          <div id="pet_total" style="font-size:18px;font-weight:700">₹0</div>
+        </div>
+        <div class="metric">
+          <div class="muted small">Savings with EV (₹)</div>
+          <div id="savings" style="font-size:18px;font-weight:700">₹0</div>
+        </div>
+        <div class="metric">
+          <div class="muted small">Payback (years)</div>
+          <div id="payback" style="font-size:18px;font-weight:700">—</div>
+        </div>
+      </div>
+
+      <div id="charts" style="margin-top:16px;display:none">
+        <div class="card" style="padding:12px;margin-bottom:12px">
+          <h3 class="small">Year-wise Cost Breakdown</h3>
+          <canvas id="costChart" height="140"></canvas>
+        </div>
+        <div class="card" style="padding:12px">
+          <h3 class="small">Detailed Yearly Table</h3>
+          <div style="overflow:auto;max-height:260px">
+            <table id="yearTable"><thead><tr><th>Year</th><th>Petrol price</th><th>Electricity</th><th>Petrol annual</th><th>EV annual</th><th>Petrol cumulative</th><th>EV cumulative</th></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <footer>Calculator built for exploratory TCO comparisons. Adjust inputs to match local conditions. </footer>
+    </div>
+  </div>
+
+<script>
+function fmt(x){return '₹'+Number(x).toLocaleString('en-IN',{maximumFractionDigits:0})}
+function num(v){return Number(v)||0}
+
+function compute(){
+  const ev_price = num(document.getElementById('ev_price').value)
+  const pet_price = num(document.getElementById('pet_price').value)
+  const ev_eff = num(document.getElementById('ev_eff').value) // kWh / 100km
+  const pet_mileage = num(document.getElementById('pet_mileage').value) // km/l
+  const elec_price = num(document.getElementById('elec_price').value)
+  const petrol_price = num(document.getElementById('petrol_price').value)
+  const annual_km = num(document.getElementById('annual_km').value)
+  const maint_ev = num(document.getElementById('maint_ev').value)
+  const maint_pet = num(document.getElementById('maint_pet').value)
+  const years = Math.max(1, Math.floor(num(document.getElementById('years').value)))
+  const infl_fuel = num(document.getElementById('infl_fuel').value)/100
+  const infl_elec = num(document.getElementById('infl_elec').value)/100
+  const discount = num(document.getElementById('discount').value)/100
+  const resale_ev = num(document.getElementById('resale_ev').value)/100
+  const resale_pet = num(document.getElementById('resale_pet').value)/100
+
+  // arrays
+  const yearsArr = []
+  const petAnnual = []
+  const evAnnual = []
+  const petCum = []
+  const evCum = []
+  const petPriceArr = []
+  const elecPriceArr = []
+  let petCumSum=0, evCumSum=0
+
+  for(let i=1;i<=years;i++){
+    yearsArr.push(i)
+    const petP = petrol_price * Math.pow(1+infl_fuel, i-1)
+    const elecP = elec_price * Math.pow(1+infl_elec, i-1)
+    petPriceArr.push(petP)
+    elecPriceArr.push(elecP)
+
+    const petEnergyCost = annual_km * (petP / pet_mileage)
+    const evEnergyCost = annual_km * ((elecP * ev_eff)/100)
+    const petYearTotal = petEnergyCost + maint_pet
+    const evYearTotal = evEnergyCost + maint_ev
+    petAnnual.push(petYearTotal)
+    evAnnual.push(evYearTotal)
+    petCumSum += petYearTotal
+    evCumSum += evYearTotal
+    petCum.push(petCumSum)
+    evCum.push(evCumSum)
+  }
+
+  // Add purchase price and subtract resale at end
+  const petResale = pet_price * resale_pet
+  const evResale = ev_price * resale_ev
+  const petTotalNominal = pet_price + petCumSum - petResale
+  const evTotalNominal = ev_price + evCumSum - evResale
+
+  // NPV (discounted)
+  let petPV = pet_price - petResale / Math.pow(1+discount, years)
+  let evPV = ev_price - evResale / Math.pow(1+discount, years)
+  for(let i=1;i<=years;i++){
+    const d = Math.pow(1+discount, i-1)
+    petPV += petAnnual[i-1]/d
+    evPV += evAnnual[i-1]/d
+  }
+
+  // payback: year when cumulative EV+price <= petrol cumulative+price
+  let payback = '—'
+  let petCumWithPurchase = pet_price
+  let evCumWithPurchase = ev_price
+  for(let i=0;i<years;i++){
+    petCumWithPurchase += petAnnual[i]
+    evCumWithPurchase += evAnnual[i]
+    if(payback==='—' && evCumWithPurchase <= petCumWithPurchase){ payback = i+1 }
+  }
+
+  // display
+  document.getElementById('results').style.display='flex'
+  document.getElementById('charts').style.display='block'
+  document.getElementById('ev_total').innerText = fmt(Math.round(evTotalNominal))
+  document.getElementById('pet_total').innerText = fmt(Math.round(petTotalNominal))
+  const save = Math.round(petTotalNominal - evTotalNominal)
+  document.getElementById('savings').innerText = (save>=0?fmt(save):'-'+fmt(Math.abs(save)))
+  document.getElementById('payback').innerText = (payback==='—'? 'No payback within period' : payback+ ' year(s)')
+
+  // table
+  const tbody = document.querySelector('#yearTable tbody')
+  tbody.innerHTML=''
+  for(let i=0;i<years;i++){
+    const tr = document.createElement('tr')
+    tr.innerHTML = '<td>'+ (i+1) +'</td>'+
+      '<td>'+ (petPriceArr[i].toFixed(2)) +'</td>'+
+      '<td>'+ (elecPriceArr[i].toFixed(2)) +'</td>'+
+      '<td>'+ fmt(Math.round(petAnnual[i])) +'</td>'+
+      '<td>'+ fmt(Math.round(evAnnual[i])) +'</td>'+
+      '<td>'+ fmt(Math.round(petCum[i] + pet_price - (i===years-1? petResale : 0))) +'</td>'+
+      '<td>'+ fmt(Math.round(evCum[i] + ev_price - (i===years-1? evResale : 0))) +'</td>'
+    tbody.appendChild(tr)
+  }
+
+  // chart
+  const ctx = document.getElementById('costChart').getContext('2d')
+  if(window._costChart) window._costChart.destroy()
+  window._costChart = new Chart(ctx,{
+    type:'line',data:{labels:yearsArr,datasets:[
+      {label:'Petrol cumulative (incl purchase, excl resale)',data:yearsArr.map((y,i)=> pet_price + petCum[i]),tension:0.3,fill:false},
+      {label:'EV cumulative (incl purchase, excl resale)',data:yearsArr.map((y,i)=> ev_price + evCum[i]),tension:0.3,fill:false}
+    ]},options:{scales:{y:{beginAtZero:false},x:{title:{display:true,text:'Year'}}},plugins:{legend:{position:'bottom'}}}
+  })
+
+}
+
+document.getElementById('run').addEventListener('click',compute)
+document.getElementById('reset').addEventListener('click',()=>location.reload())
+
+// compute on load
+window.addEventListener('DOMContentLoaded',()=>{
+  compute()
+})
+</script>
+</body>
+</html>
